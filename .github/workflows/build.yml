@@ -38,7 +38,22 @@ jobs:
     steps:
       - uses: geode-sdk/build-geode-mod/combine@main
         id: build
+        with:
+          zstd: false # normal deflate: her Geode surumu ve her zip araci acabilir
+
+      - name: Check package
+        env:
+          MOD: ${{ steps.build.outputs.build-output }}/mirzaoxi.macrobot.geode
+        run: |
+          unzip -t "$MOD"
+          for f in mod.json logo.png mirzaoxi.macrobot.dll mirzaoxi.macrobot.android32.so mirzaoxi.macrobot.android64.so; do
+            unzip -l "$MOD" "$f" > /dev/null || { echo "::error::pakette $f yok"; exit 1; }
+          done
+          unzip -p "$MOD" mod.json | python3 -m json.tool
+
+      # archive: false -> .geode zip'lenmeden, direkt indirilir
       - uses: actions/upload-artifact@v7
         with:
-          name: MZ Macro Bot
-          path: ${{ steps.build.outputs.build-output }}
+          path: ${{ steps.build.outputs.build-output }}/mirzaoxi.macrobot.geode
+          archive: false
+          if-no-files-found: error
