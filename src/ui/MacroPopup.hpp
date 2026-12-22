@@ -20,7 +20,8 @@ namespace mz {
         void refreshStatus();
 
         void onRecord();
-        void onStop();
+        void onStopPlaying();
+        void onFinishRecording();
         void onSave();
         void onPlay(std::string const& name);
         void onDelete(std::string const& name);
@@ -37,6 +38,8 @@ namespace mz {
         geode::ScrollLayer* m_list = nullptr;
         geode::TextInput* m_nameInput = nullptr;
         cocos2d::CCLabelBMFont* m_status = nullptr;
+        CCMenuItemSpriteExtra* m_recordButton = nullptr;
+        CCMenuItemSpriteExtra* m_finishButton = nullptr;
         cocos2d::CCLabelBMFont* m_info = nullptr;
         cocos2d::CCLabelBMFont* m_emptyLabel = nullptr;
     };

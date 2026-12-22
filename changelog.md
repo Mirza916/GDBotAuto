@@ -1,3 +1,7 @@
+# v1.1.2
+* Move the stop button under the play button of the macro that is playing, shown only while it plays
+* The record button turns into a finish button while recording
+
 # v1.1.1
 * Fix playback continuing after the playing macro is deleted
 

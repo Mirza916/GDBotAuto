@@ -7,7 +7,8 @@ Geometry Dash 2.2091 / Geode 6.1.0 için click makro botu (Windows + Android).
 2. **REC**: bölüm baştan başlar ve click'lerin kaydedilir. Ölürsen kayıt sıfırlanır (practice'te
    checkpoint'e geri sarar), bölümü bitirirsen `<bölüm> auto` adıyla otomatik kaydedilir.
    Yarıda kaydetmek için durdur > isim yaz > **Kaydet**.
-3. Oynatmak için listede makronun yanındaki oynat butonuna bas.
+3. Oynatmak için listede makronun yanındaki oynat butonuna bas. Çalan makronun oynat butonunun
+   altında **Durdur** çıkar.
 
 | Ayar | Ne yapar |
 | --- | --- |

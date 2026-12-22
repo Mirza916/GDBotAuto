@@ -13,6 +13,7 @@ namespace mz {
     static constexpr CCSize kSize { 440.f, 280.f };
     static constexpr CCSize kListSize { 200.f, 196.f };
     static constexpr float kRowHeight = 30.f;
+    static constexpr float kStopHeight = 22.f; // calan makronun satirinda Durdur icin eklenen yer
     static constexpr float kRightX = 226.f; // sag sutunun sol kenari
 
     static void notify(std::string const& text, NotificationIcon icon) {
@@ -90,9 +91,11 @@ namespace mz {
             button->m_baseScale = 0.7f;
             button->setPosition(position);
             m_buttonMenu->addChild(button);
+            return button;
         };
-        addButton("REC", "GJ_button_06.png", { kRightX + 28.f, 188.f }, [this](auto) { this->onRecord(); });
-        addButton("Durdur", "GJ_button_05.png", { kRightX + 106.f, 188.f }, [this](auto) { this->onStop(); });
+        // Ayni yerde durur; hangisinin gorunecegine refreshStatus karar verir.
+        m_recordButton = addButton("REC", "GJ_button_06.png", { kRightX + 34.f, 188.f }, [this](auto) { this->onRecord(); });
+        m_finishButton = addButton("Bitir", "GJ_button_05.png", { kRightX + 34.f, 188.f }, [this](auto) { this->onFinishRecording(); });
 
         m_nameInput = TextInput::create(130.f, "Makro ismi");
         m_nameInput->setCommonFilter(CommonFilter::Name);
@@ -166,27 +169,42 @@ namespace mz {
     }
 
     void MacroPopup::refreshList() {
+        auto const& engine = Bot::get().engine;
+        auto isPlaying = [&](std::string const& name) {
+            return engine.playing() && engine.macro().name == safeFileName(name);
+        };
+
+        float scroll = m_list->getScrollFromTop();
         auto content = m_list->m_contentLayer;
         content->removeAllChildrenWithCleanup(true);
 
         auto const names = store::list();
         m_emptyLabel->setVisible(names.empty());
 
-        float const height = std::max(kListSize.height, kRowHeight * names.size());
+        float total = kRowHeight * names.size();
+        if (std::ranges::any_of(names, isPlaying)) total += kStopHeight;
+        float const height = std::max(kListSize.height, total);
         content->setContentSize({ kListSize.width, height });
 
+        float top = height;
         for (size_t i = 0; i < names.size(); ++i) {
             auto const& name = names[i];
+            bool const macroPlaying = isPlaying(name);
+            float const rowHeight = kRowHeight + (macroPlaying ? kStopHeight : 0.f);
+            float const lineY = rowHeight - kRowHeight / 2; // isim, play ve silme ayni hizada
+            if (macroPlaying) scroll = height - top; // calan makro listede asagidaysa ona kaydir
+            top -= rowHeight;
 
             // Her makro tek bir dugum: icindekiler satira gore konumlanir, ekran disinda kalan satir komple gizlenir.
             auto row = CCNode::create();
-            row->setContentSize({ kListSize.width, kRowHeight });
+            row->setContentSize({ kListSize.width, rowHeight });
             row->setAnchorPoint({ 0.f, 0.f });
-            row->setPosition({ 0.f, height - kRowHeight * (i + 1) });
+            row->setPosition({ 0.f, top });
             content->addChild(row);
 
-            if (i % 2 == 0) {
-                auto stripe = CCLayerColor::create({ 0, 0, 0, 50 }, kListSize.width, kRowHeight);
+            if (macroPlaying || i % 2 == 0) {
+                auto color = macroPlaying ? ccColor4B { 60, 200, 60, 60 } : ccColor4B { 0, 0, 0, 50 };
+                auto stripe = CCLayerColor::create(color, kListSize.width, rowHeight);
                 stripe->ignoreAnchorPointForPosition(false);
                 stripe->setAnchorPoint({ 0.f, 0.f });
                 stripe->setPosition({ 0.f, 0.f });
@@ -195,7 +213,7 @@ namespace mz {
 
             auto label = CCLabelBMFont::create(name.c_str(), "bigFont.fnt");
             label->setAnchorPoint({ 0.f, 0.5f });
-            label->setPosition({ 8.f, kRowHeight / 2 + 1.f });
+            label->setPosition({ 8.f, lineY + 1.f });
             label->limitLabelWidth(128.f, 0.4f, 0.1f);
             row->addChild(label);
 
@@ -210,18 +228,29 @@ namespace mz {
                 auto sprite = CCSprite::createWithSpriteFrameName(frame);
                 limitNodeSize(sprite, { size, size }, 1.f, 0.1f);
                 auto button = CCMenuItemExt::createSpriteExtra(sprite, callback);
-                button->setPosition({ x, kRowHeight / 2 });
+                button->setPosition({ x, lineY });
                 menu->addChild(button);
             };
             addIcon("GJ_playMusicBtn_001.png", 23.f, 154.f, [this, name](auto) { this->onPlay(name); });
             addIcon("GJ_trashBtn_001.png", 21.f, 182.f, [this, name](auto) { this->onDelete(name); });
+
+            if (macroPlaying) {
+                auto sprite = ButtonSprite::create("Durdur", "goldFont.fnt", "GJ_button_06.png", 0.8f);
+                limitNodeSize(sprite, { 60.f, 18.f }, 1.f, 0.1f);
+                auto button = CCMenuItemExt::createSpriteExtra(sprite, [this](auto) { this->onStopPlaying(); });
+                button->setPosition({ 154.f, kStopHeight / 2 + 1.f });
+                menu->addChild(button);
+            }
         }
-        m_list->scrollToTop();
+        m_list->scrollToFromTop(scroll);
     }
 
     void MacroPopup::refreshStatus() {
         auto const& engine = Bot::get().engine;
         auto const& macro = engine.macro();
+
+        m_recordButton->setVisible(!engine.recording());
+        m_finishButton->setVisible(engine.recording());
 
         char const* text = "Hazir";
         ccColor3B color { 255, 255, 255 };
@@ -252,7 +281,16 @@ namespace mz {
         this->closeAndRestart();
     }
 
-    void MacroPopup::onStop() {
+    void MacroPopup::onStopPlaying() {
+        if (!Bot::get().engine.playing()) return;
+        Bot::get().stop();
+        this->refreshStatus();
+        // Basilan buton listeyle birlikte silinecek, o yuzden dokunma islemi bittikten sonra yenile.
+        Loader::get()->queueInMainThread([self = Ref(this)] { self->refreshList(); });
+    }
+
+    void MacroPopup::onFinishRecording() {
+        if (!Bot::get().engine.recording()) return;
         Bot::get().stop();
         if (!Bot::get().engine.macro().empty() && m_nameInput->getString().empty()) {
             m_nameInput->setString(Bot::get().engine.macro().name);
