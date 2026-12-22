@@ -1,0 +1,13 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091"
+	},
+	"id": "mirzaoxi.macrobot",
+	"name": "MZ Macro Bot",
+	"version": "v1.0.0",
+	"developer": "Mirza",
+	"description": "Macro recorder and player with speedhack, TPS bypass and noclip",
+	"tags": ["cheat", "gameplay", "offline"]
+}
