@@ -162,6 +162,24 @@ static void testReset() {
     CHECK(e.beginTick().empty());
 }
 
+static void testClear() {
+    Macro m;
+    m.length = 100;
+    m.inputs = { { 0, 1, false, true }, { 50, 1, false, false } };
+    Engine e;
+    e.startPlaying(m);
+    tickN(e, 20);
+    e.clear();
+    CHECK(!e.active() && e.macro().empty() && e.macro().inputs.empty());
+    for (int attempt = 0; attempt < 3; ++attempt) { // sonraki denemelerde de click gelmemeli
+        e.reset();
+        for (int i = 0; i < 100; ++i) { CHECK(e.beginTick().empty()); e.endTick(); }
+    }
+    e.startRecording({}); // ardindan kayit normal calisir
+    e.userInput(1, false, true);
+    CHECK(e.beginTick().size() == 1);
+}
+
 static void testJson() {
     Macro m;
     m.name = "Stereo \"Madness\""; m.levelName = "Test\n1"; m.levelID = 128; m.tps = 480; m.length = 999;
@@ -219,6 +237,6 @@ static void testSeed() {
 }
 
 int main() {
-    testClock(); testSeed(); testDeterminism(); testPractice(); testReset(); testJson();
+    testClock(); testSeed(); testDeterminism(); testPractice(); testReset(); testClear(); testJson();
     std::printf("TAMAM: %d kontrol gecti\n", g_checks);
 }

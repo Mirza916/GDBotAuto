@@ -313,8 +313,14 @@ namespace mz {
             "Makroyu sil", fmt::format("<cr>{}</c> silinsin mi?", name), "Hayir", "Sil",
             [self = Ref(this), name](auto, bool yes) {
                 if (!yes) return;
-                if (auto res = store::remove(name); res.isErr()) notify(res.unwrapErr(), NotificationIcon::Error);
+                if (auto res = store::remove(name); res.isErr()) {
+                    notify(res.unwrapErr(), NotificationIcon::Error);
+                }
+                else if (Bot::get().macroDeleted(name)) {
+                    notify("Makro silindi, oynatma durdu", NotificationIcon::Info);
+                }
                 self->refreshList();
+                self->refreshStatus();
             }
         );
     }

@@ -17,6 +17,8 @@ namespace mz {
         void record(PlayLayer* layer);
         void play(Macro macro);
         void stop();
+        // Dosyasi silinen makro su an caliyorsa durdurup bellekten atar. Durdurduysa true doner.
+        bool macroDeleted(std::string const& name);
 
         // --- hook'lar ---
         bool usesCustomLoop() const;

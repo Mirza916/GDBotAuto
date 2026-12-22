@@ -50,6 +50,14 @@ namespace mz {
             m_pending.clear();
         }
 
+        // Durdurur ve makroyu bellekten de atar.
+        void clear() {
+            this->stop();
+            m_macro = {};
+            m_tick = 0;
+            m_nextInput = 0;
+        }
+
         // Bolum bastan basladi.
         void reset() {
             m_tick = 0;

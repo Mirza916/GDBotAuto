@@ -37,6 +37,14 @@ namespace mz {
         if (wasPlaying) this->releaseAll();
     }
 
+    bool Bot::macroDeleted(std::string const& name) {
+        // Kayit sirasinda dokunma: ayni isimli eski dosyayi silmek yeni kaydi yok etmemeli.
+        if (!engine.playing() || engine.macro().name != safeFileName(name)) return false;
+        this->stop();
+        engine.clear();
+        return true;
+    }
+
     void Bot::releaseAll() {
         auto layer = PlayLayer::get();
         if (!layer || !layer->m_player1) return;
