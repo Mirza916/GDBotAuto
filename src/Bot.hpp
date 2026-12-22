@@ -29,7 +29,7 @@ namespace mz {
         void drainInputs(GJBaseGameLayer* layer);
         void applyTick(GJBaseGameLayer* layer);
         void beforeReset();
-        void afterReset();
+        void afterReset(PlayLayer* layer);
         void seedTick();
         void checkpointCreated(CheckpointObject* checkpoint);
         void checkpointLoaded(CheckpointObject* checkpoint);

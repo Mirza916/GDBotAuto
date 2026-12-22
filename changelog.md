@@ -1,3 +1,7 @@
+# v1.2.0
+* Macros now work from start positions
+* Macros can also be recorded from a start position
+
 # v1.1.2
 * Move the stop button under the play button of the macro that is playing, shown only while it plays
 * The record button turns into a finish button while recording

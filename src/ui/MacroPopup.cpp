@@ -369,7 +369,7 @@ namespace mz {
 
         auto layer = PlayLayer::get();
         if (!layer || !pauseLayer) return;
-        // Makro her zaman bolumun basindan baslar; practice ve platformer'da checkpoint'ten degil.
+        // Deneme bastan (StartPos varsa oradan) baslar; practice ve platformer'da checkpoint'ten degil.
         if (layer->m_isPracticeMode || layer->m_isPlatformer) pauseLayer->onRestartFull(nullptr);
         else pauseLayer->onRestart(nullptr);
     }

@@ -18,6 +18,7 @@ namespace mz {
         root.set("tps", macro.tps);
         // 64 bit seed double'a yuvarlanmasin diye metin olarak yazilir.
         root.set("seed", std::to_string(macro.seed));
+        root.set("start", macro.start);
         root.set("length", macro.length);
 
         auto inputs = matjson::Value::array();
@@ -30,6 +31,15 @@ namespace mz {
             inputs.push(std::move(row));
         }
         root.set("inputs", std::move(inputs)); // [tick, tus, p2, basili]
+
+        auto timeline = matjson::Value::array();
+        for (auto const& mark : macro.timeline) {
+            auto row = matjson::Value::array();
+            row.push(mark.tick);
+            row.push(mark.time);
+            timeline.push(std::move(row));
+        }
+        root.set("timeline", std::move(timeline)); // [tick, bolum suresi], StartPos icin
 
         return root.dump(matjson::NO_INDENTATION);
     }
@@ -58,6 +68,10 @@ namespace mz {
         }
 
         GEODE_UNWRAP_INTO(macro.length, root.get<uint32_t>("length"));
+        macro.legacy = !root.contains("start");
+        if (!macro.legacy) {
+            GEODE_UNWRAP_INTO(macro.start, root.get<uint32_t>("start"));
+        }
 
         GEODE_UNWRAP_INTO(auto const& inputs, root.get("inputs"));
         if (!inputs.isArray() || inputs.size() > kMaxEntries) return Err("input listesi bozuk");
@@ -74,6 +88,19 @@ namespace mz {
             i.player2 = player2 != 0;
             i.down = down != 0;
             macro.inputs.push_back(i);
+        }
+
+        if (root.contains("timeline")) {
+            auto const& timeline = root["timeline"];
+            if (!timeline.isArray() || timeline.size() > kMaxEntries) return Err("zaman cizgisi bozuk");
+            for (auto const& row : timeline) {
+                TimeMark mark;
+                GEODE_UNWRAP_INTO(mark.tick, row.get<uint32_t>(0));
+                GEODE_UNWRAP_INTO(mark.time, row.get<double>(1));
+                if (!std::isfinite(mark.time)) return Err("zaman cizgisi bozuk");
+                if (!macro.timeline.empty() && mark.tick <= macro.timeline.back().tick) return Err("zaman cizgisi bozuk");
+                macro.timeline.push_back(mark);
+            }
         }
 
         return Ok(std::move(macro));

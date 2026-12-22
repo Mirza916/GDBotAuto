@@ -66,7 +66,7 @@ class $modify(MZPlayLayer, PlayLayer) {
         bot.resetting = true;
         PlayLayer::resetLevel();
         bot.resetting = false;
-        bot.afterReset();
+        bot.afterReset(this);
     }
 
     CheckpointObject* createCheckpoint() {

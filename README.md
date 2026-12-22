@@ -18,9 +18,14 @@ Geometry Dash 2.2091 / Geode 6.1.0 için click makro botu (Windows + Android).
 | Noclip | Ölümü engeller. |
 | Safe Mode | Hile açıkken yüzde/yıldız kaydedilmez (varsayılan açık). |
 
+## StartPos
+Baştan kaydedilen makro herhangi bir StartPos'tan oynatılabilir: bot StartPos'un süresine karşılık gelen
+tick'i bulup oradan devam eder. StartPos'tan kayıt da alınabilir. Platformer'da makro başladığı yerden sayılır.
+
 ## Makro dosyası
 `<mod save>/macros/<isim>.mzmacro`, düz JSON. Sadece click tutar, konum verisi yoktur:
-`"inputs": [[tick, tuş, player2, basılı], ...]` (tuş: 1 zıpla, 2 sol, 3 sağ)
+`"inputs": [[tick, tuş, player2, basılı], ...]` (tuş: 1 zıpla, 2 sol, 3 sağ). `timeline`
+sadece `[tick, bölüm süresi]` tutar ve StartPos için kullanılır.
 
 ## Derleme
 GitHub'a push'layınca Actions üç platformu derleyip tek `.geode` üretir. Yerelde: `geode build`.

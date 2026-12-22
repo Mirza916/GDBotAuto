@@ -162,6 +162,122 @@ static void testReset() {
     CHECK(e.beginTick().empty());
 }
 
+// Hiz portallari olan bolum. Oyun sureyi portallarin tam yerine gore hesaplar, gercek kosuda ise hiz
+// ancak portali gecen tick'ten sonra degisir: iki sure yavas yavas ayrisir.
+struct SpeedLevel {
+    std::vector<std::pair<double, double>> portals; // x, hiz (birim/sn)
+
+    double speedAt(double x) const {
+        double v = 311.58;
+        for (auto [px, pv] : portals) if (x >= px) v = pv;
+        return v;
+    }
+    double timeForPos(double x) const {
+        double t = 0, from = 0, v = 311.58;
+        for (auto [px, pv] : portals) { if (px >= x) break; t += (px - from) / v; from = px; v = pv; }
+        return static_cast<float>(t + (x - from) / v); // oyun float donduruyor
+    }
+};
+
+static void testStartPos() {
+    std::mt19937 rng(11);
+    int naiveMisses = 0;
+    for (double tps : { 240.0, 480.0, 1000.0 }) for (int run = 0; run < 10; ++run) {
+        SpeedLevel level;
+        double const speeds[] = { 251.16, 311.58, 387.42, 468.0, 576.0 };
+        for (double x = 500; x < 40000; x += 300 + rng() % 900) level.portals.push_back({ x + (rng() % 100) / 100.0, speeds[rng() % 5] });
+
+        Engine e;
+        Macro meta; meta.tps = tps;
+        e.startRecording(meta);
+        std::vector<double> xs;
+        double x = 0;
+        bool down = false;
+        while (x < 40000) {
+            if (rng() % 40 == 0) { down = !down; e.userInput(1, false, down); }
+            if (e.wantsTime()) e.addTime(level.timeForPos(static_cast<float>(x)));
+            e.beginTick();
+            xs.push_back(x);
+            x += level.speedAt(x) / tps;
+            e.endTick();
+        }
+        e.stop();
+        auto loaded = macroFromJson(macroToJson(e.macro()));
+        CHECK(loaded.isOk());
+        Macro const m = loaded.unwrap();
+        CHECK(!m.legacy && m.timeline == e.macro().timeline);
+        CHECK(m.timeline.size() < xs.size() / 60);
+
+        for (int i = 0; i < 40; ++i) {
+            double const startX = 200 + rng() % 39000;
+            auto const nearest = static_cast<uint32_t>(std::ranges::min_element(xs, {}, [&](double v) { return std::abs(v - startX); }) - xs.begin());
+            Engine p;
+            p.startPlaying(m);
+            uint32_t const start = p.tickAt(level.timeForPos(startX));
+            CHECK(start + 1 >= nearest && start <= nearest + 1); // en fazla 1 tick yuvarlama
+            auto const naive = toTick(level.timeForPos(startX) * tps);
+            naiveMisses += naive + 1 < nearest || naive > nearest + 1;
+
+            // StartPos'tan sonraki click'ler kayittakiyle ayni tick'te gelmeli, basili tus devam etmeli.
+            p.reset(start);
+            bool held = false, expected = false;
+            for (auto const& in : m.inputs) if (in.tick < start) expected = in.down;
+            std::vector<Input> got;
+            for (bool first = true; p.tick() < m.length; first = false) {
+                for (auto const& in : p.beginTick()) {
+                    if (first && in.tick == start && in.down && expected && !held) { held = true; continue; }
+                    got.push_back(in);
+                }
+                p.endTick();
+            }
+            CHECK(held == expected);
+            std::vector<Input> want;
+            for (auto const& in : m.inputs) if (in.tick >= start) want.push_back(in);
+            CHECK(got == want);
+            CHECK(p.finished());
+        }
+    }
+    CHECK(naiveMisses > 0); // esleme olmadan gercekten kayiyordu
+
+    // StartPos'tan kayit: ayni StartPos'ta birebir, bastan oynatinca yerini bekler
+    Engine e;
+    e.startRecording({});
+    e.reset(e.tickAt(10.0));
+    CHECK(e.tick() == 2400 && e.macro().empty());
+    e.addTime(10.0);
+    tickN(e, 100);
+    e.userInput(1, false, true);
+    tickN(e, 100);
+    e.addTime(10.0 + 200 / 240.0);
+    e.stop();
+    Macro const m = e.macro();
+    CHECK(m.start == 2400 && m.length == 2600 && m.inputs.size() == 1 && m.inputs[0].tick == 2500);
+    CHECK(std::abs(m.seconds() - 200 / 240.0) < 1e-9);
+    e.startPlaying(m);
+    CHECK(e.tickAt(10.0) == 2400 && e.tickAt(0) == 0);
+
+    // Eski makrolar: bastan kaydedilen StartPos'ta calisir, StartPos'tan kaydedilen eskisi gibi kalir
+    Macro old;
+    old.legacy = true; old.length = 5000;
+    e.startPlaying(old);
+    CHECK(e.tickAt(10.0) == 2400);
+    old.length = 1000;
+    e.startPlaying(old);
+    CHECK(e.tickAt(10.0) == 0);
+    CHECK(macroFromJson(R"({"format":1,"tps":240,"length":1,"inputs":[]})").unwrap().legacy);
+    CHECK(macroFromJson(R"({"format":1,"tps":240,"start":0,"length":1,"inputs":[],"timeline":[[5,1],[5,2]]})").isErr());
+
+    // Checkpoint'e donunce zaman cizgisi de geri sarilir
+    Engine r;
+    r.startRecording({});
+    for (int i = 0; i < 400; ++i) { if (r.wantsTime()) r.addTime(r.tick() / 240.0); r.beginTick(); r.endTick(); }
+    r.rewind(203);
+    for (int i = 0; i < 200; ++i) { if (r.wantsTime()) r.addTime(r.tick() / 240.0); r.beginTick(); r.endTick(); }
+    r.stop();
+    for (size_t i = 1; i < r.macro().timeline.size(); ++i) CHECK(r.macro().timeline[i].tick > r.macro().timeline[i - 1].tick);
+    CHECK(tickForTime(r.macro().timeline, 300 / 240.0, 240) == 300);
+}
+
 static void testClear() {
     Macro m;
     m.length = 100;
@@ -237,6 +353,6 @@ static void testSeed() {
 }
 
 int main() {
-    testClock(); testSeed(); testDeterminism(); testPractice(); testReset(); testClear(); testJson();
+    testClock(); testSeed(); testDeterminism(); testPractice(); testReset(); testClear(); testStartPos(); testJson();
     std::printf("TAMAM: %d kontrol gecti\n", g_checks);
 }

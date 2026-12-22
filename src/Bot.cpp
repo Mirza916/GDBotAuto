@@ -84,7 +84,26 @@ namespace mz {
         layer->m_queuedButtons.clear();
     }
 
+    // Oyunun bu noktaya bictigi sure. StartPos da kayit da ayni fonksiyonu kullandigi icin birbirini tutar.
+    static double levelTimeAt(GJBaseGameLayer* layer, int order, int channel) {
+        return layer->timeForPos(layer->m_player1->getPosition(), order, channel, false, 0);
+    }
+
+    static double startPosTime(PlayLayer* layer) {
+        // Platformer'da yatay ilerleme zamana bagli degil, orada makro basladigi yerden sayilir.
+        if (!layer->m_startPosObject || layer->m_isPlatformer) return 0;
+        auto settings = layer->m_startPosObject->m_startSettings;
+        double const time = settings
+            ? levelTimeAt(layer, settings->m_targetOrder, settings->m_targetChannel)
+            : levelTimeAt(layer, 0, 0);
+        return std::isfinite(time) && time > 0 ? time : layer->m_gameState.m_levelTime;
+    }
+
     void Bot::applyTick(GJBaseGameLayer* layer) {
+        if (engine.wantsTime() && !layer->m_isPlatformer && !layer->m_player1->m_isDead) {
+            engine.addTime(levelTimeAt(layer, 0, layer->m_gameState.m_currentChannel));
+        }
+
         applying = true;
         for (auto const& input : engine.beginTick()) {
             layer->handleButton(input.down, input.button, !input.player2);
@@ -97,13 +116,15 @@ namespace mz {
         if (auto seed = this->activeSeed()) GameToolbox::fast_srand(*seed);
     }
 
-    void Bot::afterReset() {
+    void Bot::afterReset(PlayLayer* layer) {
         auto const checkpoint = std::exchange(m_loadedCheckpoint, std::nullopt);
-        m_attemptTick = checkpoint ? checkpoint->tick : 0;
+        uint32_t const start = !checkpoint && engine.active() ? engine.tickAt(startPosTime(layer)) : 0;
+        // Seed (seed, tick) ikilisinden uretiliyor: ayni tick'ten baslayinca random trigger'lar da tutar.
+        m_attemptTick = checkpoint ? checkpoint->tick : start;
         if (!engine.active()) return;
 
         if (!checkpoint) {
-            engine.reset();
+            engine.reset(start);
         }
         else if (checkpoint->inMacro) {
             engine.rewind(checkpoint->tick);
@@ -132,7 +153,7 @@ namespace mz {
 
         // Bolum bitti: kayit kaybolmasin diye otomatik kaydet.
         auto macro = engine.macro();
-        macro.name = safeFileName(macro.levelName) + " auto";
+        macro.name = safeFileName(macro.levelName) + (macro.start > 0 ? " startpos auto" : " auto");
         if (auto res = store::save(macro); res.isErr()) {
             log::error("Otomatik kayit basarisiz: {}", res.unwrapErr());
             Notification::create("Makro kaydedilemedi", NotificationIcon::Error)->show();

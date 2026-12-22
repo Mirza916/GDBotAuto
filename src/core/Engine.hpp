@@ -30,8 +30,6 @@ namespace mz {
 
         void startRecording(Macro meta) {
             m_macro = std::move(meta);
-            m_macro.inputs.clear();
-            m_macro.length = 0;
             m_mode = Mode::Recording;
             m_physical = {};
             this->reset();
@@ -46,6 +44,7 @@ namespace mz {
 
         // Makro bellekte kalir, boylece durdurduktan sonra kaydedilebilir.
         void stop() {
+            if (recording()) m_timeline.finish(m_macro.timeline);
             m_mode = Mode::Idle;
             m_pending.clear();
         }
@@ -58,20 +57,33 @@ namespace mz {
             m_nextInput = 0;
         }
 
-        // Bolum bastan basladi.
-        void reset() {
-            m_tick = 0;
+        // StartPos'un suresine karsilik gelen tick. Sure 0 ise bolumun basi.
+        uint32_t tickAt(double time) const {
+            if (recording()) return toTick(time * m_macro.tps);
+            uint32_t const tick = tickForTime(m_macro.timeline, time, m_macro.tps);
+            // Eski bir makro bu StartPos'a varmadan bitiyorsa zaten StartPos'tan kaydedilmistir.
+            return m_macro.legacy && tick >= m_macro.length ? 0 : tick;
+        }
+
+        // Yeni deneme basladi; siradaki tick `start` olacak (StartPos yoksa 0).
+        void reset(uint32_t start = 0) {
+            if (playing()) return this->rewind(start);
+
+            m_tick = start;
             m_nextInput = 0;
             m_pending.clear();
             if (recording()) {
                 m_macro.inputs.clear();
-                m_macro.length = 0;
-                // Tus basiliyken yeniden dogduysak tick 0'da basili say.
+                m_macro.timeline.clear();
+                m_timeline.reset();
+                m_macro.start = start;
+                m_macro.length = start;
+                // Tus basiliyken yeniden dogduysak ilk tick'te basili say.
                 this->pushHeld(m_physical, true);
             }
         }
 
-        // Practice checkpoint'ine donuldu; siradaki tick `tick` olacak.
+        // Makronun ortasindan devam et (practice checkpoint'i veya StartPos); siradaki tick `tick` olacak.
         void rewind(uint32_t tick) {
             m_tick = tick;
             m_pending.clear();
@@ -89,6 +101,7 @@ namespace mz {
             if (recording()) {
                 m_macro.inputs.erase(firstInput, m_macro.inputs.end());
                 m_macro.length = std::min(m_macro.length, tick);
+                m_timeline.rewind(m_macro.timeline, tick);
                 // Makroda basili kalan tuslari birak, gercekten basili olanlari yeniden bas.
                 this->pushHeld(held, false);
                 this->pushHeld(m_physical, true);
@@ -124,6 +137,16 @@ namespace mz {
             return out;
         }
 
+        // Saniyede ~60 ornek yeterli.
+        bool wantsTime() const {
+            auto const interval = std::max<uint32_t>(1, static_cast<uint32_t>(m_macro.tps / 60.0));
+            return recording() && (m_tick - m_macro.start) % interval == 0;
+        }
+
+        void addTime(double time) {
+            m_timeline.add(m_macro.timeline, { m_tick, time }, m_macro.tps);
+        }
+
         void endTick() {
             ++m_tick;
             if (recording()) m_macro.length = m_tick;
@@ -143,6 +166,7 @@ namespace mz {
         uint32_t m_tick = 0;
         size_t m_nextInput = 0;
         std::vector<Input> m_pending;
+        TimelineBuilder m_timeline;
         Held m_physical{};
     };
 }

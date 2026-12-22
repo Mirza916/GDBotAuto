@@ -1,5 +1,6 @@
 #pragma once
 // Oyundan bagimsiz veri tipleri. Geode/cocos include etmez, bu yuzden PC'de tek basina test edilebilir.
+#include "Timeline.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <string>
@@ -27,13 +28,16 @@ namespace mz {
         int levelID = 0;
         double tps = kBaseTps;
         uint64_t seed = 0;
-        uint32_t length = 0; // tick
+        uint32_t start = 0;  // kaydin basladigi tick (StartPos'tan kaydedildiyse > 0)
+        uint32_t length = 0; // kaydin bittigi tick
+        bool legacy = false; // v1.1.2 ve oncesi: tick'ler nereden baslandiysa oradan sayilmis
         std::vector<Input> inputs;
+        std::vector<TimeMark> timeline;
 
-        bool empty() const { return length == 0; }
+        bool empty() const { return length <= start; }
         size_t clicks() const {
             return static_cast<size_t>(std::ranges::count_if(inputs, [](Input const& i) { return i.down; }));
         }
-        double seconds() const { return tps > 0 ? length / tps : 0; }
+        double seconds() const { return tps > 0 && length > start ? (length - start) / tps : 0; }
     };
 }
