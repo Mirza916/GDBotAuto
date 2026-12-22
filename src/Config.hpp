@@ -1,8 +1,10 @@
 #pragma once
+#include <cstdint>
 
 namespace mz {
     constexpr double kMinSpeed = 0.05;
     constexpr double kMaxSpeed = 10.0;
+    constexpr uint64_t kMaxSeed = 4294967295ull;
 
     // Hile ayarlari. Oyun kapaninca Geode'un saved value'larinda kalir.
     struct Config {
@@ -12,6 +14,8 @@ namespace mz {
         bool speedAudio = true;
         bool tpsBypass = false;
         double tps = 480.0;
+        bool seedChanger = false;
+        uint64_t seed = 1;
         bool safeMode = true;
 
         static Config& get();

@@ -30,7 +30,8 @@ namespace mz {
         void closeAndRestart();
 
         void addToggle(char const* text, bool& value, cocos2d::CCPoint position);
-        void addNumberInput(double& value, double min, double max, cocos2d::CCPoint position);
+        template <class T>
+        void addNumberInput(T& value, T min, T max, cocos2d::CCPoint position);
 
         geode::Ref<PauseLayer> m_pauseLayer;
         geode::ScrollLayer* m_list = nullptr;

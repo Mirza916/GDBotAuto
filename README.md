@@ -3,7 +3,7 @@
 Geometry Dash 2.2091 / Geode 6.1.0 için click makro botu (Windows + Android).
 
 ## Kullanım
-1. Bölüme gir, durdur, **Makro** butonuna bas.
+1. Bölüme gir, durdur, **FPS Visuals** butonuna bas.
 2. **REC**: bölüm baştan başlar ve click'lerin kaydedilir. Ölürsen kayıt sıfırlanır (practice'te
    checkpoint'e geri sarar), bölümü bitirirsen `<bölüm> auto` adıyla otomatik kaydedilir.
    Yarıda kaydetmek için durdur > isim yaz > **Kaydet**.
@@ -13,6 +13,7 @@ Geometry Dash 2.2091 / Geode 6.1.0 için click makro botu (Windows + Android).
 | --- | --- |
 | Speedhack | 0.05x - 10x. "Speed ses" müziği de aynı oranda hızlandırır. |
 | TPS Bypass | 240 - 1920. Makro kendi TPS'ini saklar, oynatırken otomatik kullanılır. |
+| Seed | Random trigger'ları sabitler: aynı seed her denemede aynı sonucu verir. Makro kendi seed'ini saklar. |
 | Noclip | Ölümü engeller. |
 | Safe Mode | Hile açıkken yüzde/yıldız kaydedilmez (varsayılan açık). |
 

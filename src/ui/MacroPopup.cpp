@@ -5,7 +5,7 @@
 #include "core/MacroJson.hpp"
 #include <Geode/utils/cocos.hpp>
 #include <algorithm>
-#include <cmath>
+#include <type_traits>
 
 using namespace geode::prelude;
 
@@ -50,8 +50,9 @@ namespace mz {
         background->setPosition({ 16.f, 42.f });
         m_mainLayer->addChild(background);
 
+        // Geode'un ScrollLayer'i anchor'i (0.5, 0.5) yapiyor: konum listenin MERKEZI.
         m_list = ScrollLayer::create(kListSize);
-        m_list->setPosition({ 16.f, 42.f });
+        m_list->setPosition(CCPoint { 16.f, 42.f } + kListSize / 2);
         m_mainLayer->addChild(m_list);
 
         m_emptyLabel = CCLabelBMFont::create("Makro yok", "bigFont.fnt");
@@ -103,13 +104,15 @@ namespace mz {
         addButton("Kaydet", "GJ_button_01.png", { kRightX + 162.f, 154.f }, [this](auto) { this->onSave(); });
 
         auto& config = Config::get();
-        this->addToggle("Speedhack", config.speedhack, { kRightX + 10.f, 118.f });
-        this->addNumberInput(config.speed, kMinSpeed, kMaxSpeed, { kRightX + 165.f, 118.f });
-        this->addToggle("TPS Bypass", config.tpsBypass, { kRightX + 10.f, 88.f });
-        this->addNumberInput(config.tps, kBaseTps, kMaxTps, { kRightX + 165.f, 88.f });
-        this->addToggle("Noclip", config.noclip, { kRightX + 10.f, 58.f });
-        this->addToggle("Speed ses", config.speedAudio, { kRightX + 106.f, 58.f });
-        this->addToggle("Safe Mode", config.safeMode, { kRightX + 10.f, 28.f });
+        this->addToggle("Speedhack", config.speedhack, { kRightX + 10.f, 124.f });
+        this->addNumberInput(config.speed, kMinSpeed, kMaxSpeed, { kRightX + 160.f, 124.f });
+        this->addToggle("TPS Bypass", config.tpsBypass, { kRightX + 10.f, 99.f });
+        this->addNumberInput(config.tps, kBaseTps, kMaxTps, { kRightX + 160.f, 99.f });
+        this->addToggle("Seed", config.seedChanger, { kRightX + 10.f, 74.f });
+        this->addNumberInput<uint64_t>(config.seed, 0, kMaxSeed, { kRightX + 160.f, 74.f });
+        this->addToggle("Noclip", config.noclip, { kRightX + 10.f, 49.f });
+        this->addToggle("Speed ses", config.speedAudio, { kRightX + 106.f, 49.f });
+        this->addToggle("Safe Mode", config.safeMode, { kRightX + 10.f, 24.f });
     }
 
     void MacroPopup::addToggle(char const* text, bool& value, CCPoint position) {
@@ -130,27 +133,34 @@ namespace mz {
         m_mainLayer->addChild(label);
     }
 
-    void MacroPopup::addNumberInput(double& value, double min, double max, CCPoint position) {
-        auto input = TextInput::create(70.f, fmt::format("{:g}", min));
-        input->setCommonFilter(CommonFilter::UFloat);
+    template <class T>
+    void MacroPopup::addNumberInput(T& value, T min, T max, CCPoint position) {
+        constexpr bool isInteger = std::is_integral_v<T>;
+        auto toText = [](T number) {
+            if constexpr (isInteger) return fmt::format("{}", number);
+            else return fmt::format("{:g}", number);
+        };
+
+        auto input = TextInput::create(90.f, toText(min));
+        input->setCommonFilter(isInteger ? CommonFilter::Uint : CommonFilter::UFloat);
         input->setNumericMode(true);
-        input->setMaxCharCount(7);
-        input->setScale(0.75f);
+        input->setMaxCharCount(isInteger ? 10 : 7);
+        input->setScale(0.7f);
         input->setPosition(position);
-        input->setString(fmt::format("{:g}", value));
+        input->setString(toText(value));
         // Yazarken aralik disi degeri uygulama ("0." ya da "4" gibi yarim sayilar normal)...
         input->setCallback([this, &value, min, max](std::string const& text) {
-            auto number = numFromString<double>(text);
+            auto number = numFromString<T>(text);
             if (number.isErr()) return;
-            double const parsed = number.unwrap();
-            if (!std::isfinite(parsed) || parsed < min || parsed > max) return;
+            T const parsed = number.unwrap();
+            if (!(parsed >= min && parsed <= max)) return; // NaN da burada elenir
             value = parsed;
             Config::get().save();
             this->refreshStatus();
         });
         // ...kutudan cikinca gercekten kullanilan degeri goster.
-        input->setFocusCallback([input, &value](TextInput::FocusState state) {
-            if (state == TextInput::FocusState::Unfocused) input->setString(fmt::format("{:g}", value));
+        input->setFocusCallback([input, &value, toText](TextInput::FocusState state) {
+            if (state == TextInput::FocusState::Unfocused) input->setString(toText(value));
         });
         m_mainLayer->addChild(input);
     }
@@ -167,30 +177,40 @@ namespace mz {
 
         for (size_t i = 0; i < names.size(); ++i) {
             auto const& name = names[i];
-            float const y = height - kRowHeight * (i + 0.5f);
+
+            // Her makro tek bir dugum: icindekiler satira gore konumlanir, ekran disinda kalan satir komple gizlenir.
+            auto row = CCNode::create();
+            row->setContentSize({ kListSize.width, kRowHeight });
+            row->setAnchorPoint({ 0.f, 0.f });
+            row->setPosition({ 0.f, height - kRowHeight * (i + 1) });
+            content->addChild(row);
 
             if (i % 2 == 0) {
                 auto stripe = CCLayerColor::create({ 0, 0, 0, 50 }, kListSize.width, kRowHeight);
-                stripe->setPosition({ 0.f, y - kRowHeight / 2 });
-                content->addChild(stripe);
+                stripe->ignoreAnchorPointForPosition(false);
+                stripe->setAnchorPoint({ 0.f, 0.f });
+                stripe->setPosition({ 0.f, 0.f });
+                row->addChild(stripe);
             }
 
             auto label = CCLabelBMFont::create(name.c_str(), "bigFont.fnt");
             label->setAnchorPoint({ 0.f, 0.5f });
-            label->setPosition({ 8.f, y + 1.f });
+            label->setPosition({ 8.f, kRowHeight / 2 + 1.f });
             label->limitLabelWidth(128.f, 0.4f, 0.1f);
-            content->addChild(label);
+            row->addChild(label);
 
             auto menu = CCMenu::create();
+            menu->ignoreAnchorPointForPosition(false);
+            menu->setAnchorPoint({ 0.f, 0.f });
+            menu->setContentSize(row->getContentSize());
             menu->setPosition({ 0.f, 0.f });
-            menu->setContentSize(content->getContentSize());
-            content->addChild(menu);
+            row->addChild(menu);
 
             auto addIcon = [&](char const* frame, float size, float x, auto callback) {
                 auto sprite = CCSprite::createWithSpriteFrameName(frame);
                 limitNodeSize(sprite, { size, size }, 1.f, 0.1f);
                 auto button = CCMenuItemExt::createSpriteExtra(sprite, callback);
-                button->setPosition({ x, y });
+                button->setPosition({ x, kRowHeight / 2 });
                 menu->addChild(button);
             };
             addIcon("GJ_playMusicBtn_001.png", 23.f, 154.f, [this, name](auto) { this->onPlay(name); });

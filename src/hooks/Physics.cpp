@@ -53,6 +53,7 @@ class $modify(MZPhysics, GJBaseGameLayer) {
         bot.tickLength = step;
         bot.tickArmed = bot.engine.active();
         bot.skipVisuals = !isLast;
+        bot.seedTick();
 
         GJBaseGameLayer::update(static_cast<float>(step));
 

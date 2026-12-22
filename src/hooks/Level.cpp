@@ -62,15 +62,16 @@ class $modify(MZPlayLayer, PlayLayer) {
         if (auto real = std::exchange(m_fields->m_realTestMode, std::nullopt)) m_isTestMode = *real;
         bot.drainInputs(this); // olum aninda birakilan tuslari kacirma
         bot.cheatedAttempt = bot.cheating();
+        bot.beforeReset();
         bot.resetting = true;
         PlayLayer::resetLevel();
         bot.resetting = false;
-        bot.afterReset(this);
+        bot.afterReset();
     }
 
     CheckpointObject* createCheckpoint() {
         auto checkpoint = PlayLayer::createCheckpoint();
-        Bot::get().checkpointCreated(checkpoint, this);
+        Bot::get().checkpointCreated(checkpoint);
         return checkpoint;
     }
 

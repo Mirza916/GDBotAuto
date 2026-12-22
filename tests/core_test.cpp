@@ -1,6 +1,7 @@
 // Oyunsuz cekirdek testi. Derlemek icin: tests/run.sh
 #include "../src/core/Engine.hpp"
 #include "../src/core/MacroJson.hpp"
+#include "../src/core/Seed.hpp"
 #include "../src/core/TickClock.hpp"
 #include <cstdio>
 #include <cstdlib>
@@ -190,7 +191,34 @@ static void testJson() {
     CHECK(safeFileName("") == "makro" && safeFileName("   ") == "makro");
 }
 
+// GameToolbox::fast_rand'in aynisi (LCG)
+struct FakeRng {
+    uint64_t state = 0;
+    double next() { state = state * 214013 + 2531011; return (state >> 16 & 32767) / 32767.0; }
+};
+
+static void testSeed() {
+    std::mt19937 noise(3);
+    for (uint64_t seed : { 0ull, 1ull, 2ull, 4294967295ull }) {
+        FakeRng a, b;
+        double sum = 0, previous = -1; int repeats = 0;
+        for (uint32_t tick = 0; tick < 20000; ++tick) {
+            a.state = mixSeed(seed, tick);
+            b.state = mixSeed(seed, tick);
+            double const roll = a.next();
+            CHECK(roll == b.next());
+            // Efektler iki calistirmada farkli miktarda sayi cekse de sonuc degismemeli.
+            for (unsigned i = noise() % 5; i; --i) a.next();
+            for (unsigned i = noise() % 5; i; --i) b.next();
+            sum += roll; repeats += roll == previous; previous = roll;
+        }
+        CHECK(std::abs(sum / 20000 - 0.5) < 0.02); // dengeli dagilim
+        CHECK(repeats < 10);
+    }
+    CHECK(mixSeed(1, 0) != mixSeed(2, 0) && mixSeed(1, 0) != mixSeed(1, 1));
+}
+
 int main() {
-    testClock(); testDeterminism(); testPractice(); testReset(); testJson();
+    testClock(); testSeed(); testDeterminism(); testPractice(); testReset(); testJson();
     std::printf("TAMAM: %d kontrol gecti\n", g_checks);
 }

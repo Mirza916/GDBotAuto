@@ -21,11 +21,15 @@ namespace mz {
         // --- hook'lar ---
         bool usesCustomLoop() const;
         double currentTps() const;
+        // Makronun seed'i her zaman once gelir, yoksa seed changer; ikisi de yoksa oyun kendi haline kalir.
+        std::optional<uint64_t> activeSeed() const;
         // Tus kuyrugunu oyundan once alir; boylece kayit ve oynatma ayni noktada calisir.
         void drainInputs(GJBaseGameLayer* layer);
         void applyTick(GJBaseGameLayer* layer);
-        void afterReset(PlayLayer* layer);
-        void checkpointCreated(CheckpointObject* checkpoint, GJBaseGameLayer* layer);
+        void beforeReset();
+        void afterReset();
+        void seedTick();
+        void checkpointCreated(CheckpointObject* checkpoint);
         void checkpointLoaded(CheckpointObject* checkpoint);
         void levelCompleted();
         void leaveLevel();
@@ -45,13 +49,14 @@ namespace mz {
     private:
         struct CheckpointInfo {
             uint32_t tick;
-            uint64_t seed;
+            bool inMacro; // bot calisirken mi olustu
         };
 
         void releaseAll();
 
+        uint32_t m_attemptTick = 0;
+
         std::unordered_map<CheckpointObject*, CheckpointInfo> m_checkpoints;
         std::optional<CheckpointInfo> m_loadedCheckpoint;
-        bool m_unknownCheckpoint = false;
     };
 }

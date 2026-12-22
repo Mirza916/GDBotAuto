@@ -2,6 +2,7 @@
 #include "Config.hpp"
 #include "MacroStore.hpp"
 #include "core/MacroJson.hpp"
+#include "core/Seed.hpp"
 #include <cmath>
 #include <utility>
 
@@ -19,6 +20,8 @@ namespace mz {
         meta.levelID = layer->m_level->m_levelID.value();
         meta.name = safeFileName(meta.levelName);
         meta.tps = Config::get().tpsBypass ? Config::get().tps : kBaseTps;
+        // Seed changer kapaliysa rastgele bir seed secilir ve bu kayit boyunca sabit kalir.
+        meta.seed = Config::get().seedChanger ? Config::get().seed : GameToolbox::getfast_srand();
         engine.startRecording(std::move(meta));
     }
 
@@ -46,12 +49,23 @@ namespace mz {
     }
 
     bool Bot::usesCustomLoop() const {
-        return engine.active() || this->currentTps() != kBaseTps;
+        return engine.active() || Config::get().seedChanger || this->currentTps() != kBaseTps;
     }
 
     double Bot::currentTps() const {
         if (engine.active()) return engine.macro().tps;
         return Config::get().tpsBypass ? Config::get().tps : kBaseTps;
+    }
+
+    std::optional<uint64_t> Bot::activeSeed() const {
+        if (engine.active()) return engine.macro().seed;
+        if (Config::get().seedChanger) return Config::get().seed;
+        return std::nullopt;
+    }
+
+    void Bot::seedTick() {
+        if (auto seed = this->activeSeed()) GameToolbox::fast_srand(mixSeed(*seed, m_attemptTick));
+        ++m_attemptTick;
     }
 
     void Bot::drainInputs(GJBaseGameLayer* layer) {
@@ -70,41 +84,38 @@ namespace mz {
         applying = false;
     }
 
-    void Bot::afterReset(PlayLayer* layer) {
-        auto const checkpoint = std::exchange(m_loadedCheckpoint, std::nullopt);
-        bool const unknown = std::exchange(m_unknownCheckpoint, false);
-        if (!engine.active()) return;
-
-        if (unknown) {
-            this->stop();
-            Notification::create("Checkpoint makroda yok, bot durdu", NotificationIcon::Warning)->show();
-            return;
-        }
-        if (checkpoint) {
-            layer->m_randomSeed = checkpoint->seed;
-            engine.rewind(checkpoint->tick);
-            return;
-        }
-        // Random trigger'lar da ayni ciksin.
-        if (engine.recording()) engine.macro().seed = layer->m_randomSeed;
-        else layer->m_randomSeed = engine.macro().seed;
-        engine.reset();
+    void Bot::beforeReset() {
+        // Reset sirasinda da rastgele sayi cekilebiliyor.
+        if (auto seed = this->activeSeed()) GameToolbox::fast_srand(*seed);
     }
 
-    void Bot::checkpointCreated(CheckpointObject* checkpoint, GJBaseGameLayer* layer) {
-        if (!checkpoint || !engine.active()) return;
-        // Tick'in icinde olustuysa o tick zaten islenmis demektir, donuste bir sonrakinden devam edilir.
-        m_checkpoints[checkpoint] = { engine.tick() + (inTick ? 1u : 0u), layer->m_randomSeed };
+    void Bot::afterReset() {
+        auto const checkpoint = std::exchange(m_loadedCheckpoint, std::nullopt);
+        m_attemptTick = checkpoint ? checkpoint->tick : 0;
+        if (!engine.active()) return;
+
+        if (!checkpoint) {
+            engine.reset();
+        }
+        else if (checkpoint->inMacro) {
+            engine.rewind(checkpoint->tick);
+        }
+        else {
+            this->stop();
+            Notification::create("Checkpoint makroda yok, bot durdu", NotificationIcon::Warning)->show();
+        }
+    }
+
+    void Bot::checkpointCreated(CheckpointObject* checkpoint) {
+        if (!checkpoint) return;
+        // Bot calisirken engine.tick() ile m_attemptTick ayni ilerler. seedTick sayaci tick'in basinda
+        // artirdigi icin, tick'in icinde olusan checkpoint kendiliginden bir sonraki tick'i gosterir.
+        m_checkpoints[checkpoint] = { m_attemptTick, engine.active() };
     }
 
     void Bot::checkpointLoaded(CheckpointObject* checkpoint) {
-        if (!engine.active()) return;
-        if (auto it = m_checkpoints.find(checkpoint); it != m_checkpoints.end()) {
-            m_loadedCheckpoint = it->second;
-        }
-        else {
-            m_unknownCheckpoint = true;
-        }
+        auto it = m_checkpoints.find(checkpoint);
+        m_loadedCheckpoint = it != m_checkpoints.end() ? it->second : CheckpointInfo { 0, false };
     }
 
     void Bot::levelCompleted() {
@@ -127,13 +138,13 @@ namespace mz {
         engine.stop();
         m_checkpoints.clear();
         m_loadedCheckpoint.reset();
-        m_unknownCheckpoint = false;
+        m_attemptTick = 0;
         inTick = tickArmed = skipVisuals = applying = resetting = cheatedAttempt = false;
     }
 
     bool Bot::cheating() const {
         auto const& config = Config::get();
-        return config.noclip || config.activeSpeed() != 1.0 || this->currentTps() != kBaseTps || engine.playing();
+        return config.noclip || config.seedChanger || config.activeSpeed() != 1.0 || this->currentTps() != kBaseTps || engine.playing();
     }
 
     std::string Bot::statusText() const {
@@ -143,13 +154,10 @@ namespace mz {
             if (!text.empty()) text += " | ";
             text += part;
         };
-        double const seconds = engine.tick() / this->currentTps();
-        if (engine.recording()) add(fmt::format("REC {:.1f}s", seconds));
-        if (engine.playing()) {
-            add(engine.finished() ? "PLAY bitti" : fmt::format("PLAY {:.1f}/{:.1f}s", seconds, engine.macro().seconds()));
-        }
+        // Kayit/oynatma durumu bilerek yazilmaz; sadece pause menusundeki ekranda gorunur.
         if (this->currentTps() != kBaseTps) add(fmt::format("{:g} TPS", this->currentTps()));
         if (config.activeSpeed() != 1.0) add(fmt::format("{:g}x", config.speed));
+        if (config.seedChanger && !engine.playing()) add(fmt::format("Seed {}", config.seed));
         if (config.noclip) add("Noclip");
         return text;
     }

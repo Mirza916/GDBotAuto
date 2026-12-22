@@ -24,6 +24,8 @@ namespace mz {
         speedAudio = mod->getSavedValue<bool>("speed-audio", speedAudio);
         tpsBypass = mod->getSavedValue<bool>("tps-bypass", tpsBypass);
         tps = sane(mod->getSavedValue<double>("tps", tps), kBaseTps, kMaxTps, 480.0);
+        seedChanger = mod->getSavedValue<bool>("seed-changer", seedChanger);
+        seed = std::min(mod->getSavedValue<uint64_t>("seed", seed), kMaxSeed);
         safeMode = mod->getSavedValue<bool>("safe-mode", safeMode);
     }
 
@@ -35,6 +37,8 @@ namespace mz {
         mod->setSavedValue("speed-audio", speedAudio);
         mod->setSavedValue("tps-bypass", tpsBypass);
         mod->setSavedValue("tps", tps);
+        mod->setSavedValue("seed-changer", seedChanger);
+        mod->setSavedValue("seed", seed);
         mod->setSavedValue("safe-mode", safeMode);
     }
 }

@@ -13,15 +13,12 @@ class $modify(MZPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
 
-        auto button = CCMenuItemExt::createSpriteExtra(
-            ButtonSprite::create("Makro", "goldFont.fnt", "GJ_button_01.png", 0.8f),
-            [this](auto) {
-                if (auto popup = mz::MacroPopup::create(this)) popup->show();
-            }
-        );
+        auto sprite = ButtonSprite::create("FPS Visuals", "goldFont.fnt", "GJ_button_01.png", 0.8f);
+        limitNodeWidth(sprite, 64.f, 0.65f, 0.1f); // yan sutuna sigsin
+        auto button = CCMenuItemExt::createSpriteExtra(sprite, [this](auto) {
+            if (auto popup = mz::MacroPopup::create(this)) popup->show();
+        });
         button->setID("macro-button"_spr);
-        button->setScale(0.65f);
-        button->m_baseScale = 0.65f;
 
         if (auto menu = typeinfo_cast<CCMenu*>(this->getChildByID("left-button-menu"))) {
             menu->addChild(button);
@@ -30,8 +27,12 @@ class $modify(MZPauseLayer, PauseLayer) {
         }
         // node-ids yoksa kendi menumuz, ekranin sol ortasi.
         auto menu = CCMenu::create();
+        menu->ignoreAnchorPointForPosition(false);
+        menu->setAnchorPoint({ 0.5f, 0.5f });
+        menu->setContentSize({ 64.f, 30.f });
         menu->setPosition({ 38.f, CCDirector::get()->getWinSize().height / 2 });
         menu->setID("macro-menu"_spr);
+        button->setPosition(menu->getContentSize() / 2);
         menu->addChild(button);
         this->addChild(menu, 10);
     }
