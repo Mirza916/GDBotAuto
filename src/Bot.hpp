@@ -51,12 +51,13 @@ namespace mz {
     private:
         struct CheckpointInfo {
             uint32_t tick;
-            bool inMacro; // bot calisirken mi olustu
+            uint32_t session; // hangi kayit/oynatma sirasinda olustu, 0 = bot kapaliyken
         };
 
         void releaseAll();
 
         uint32_t m_attemptTick = 0;
+        uint32_t m_session = 0; // her REC ve oynatmada artar
 
         std::unordered_map<CheckpointObject*, CheckpointInfo> m_checkpoints;
         std::optional<CheckpointInfo> m_loadedCheckpoint;

@@ -22,10 +22,12 @@ namespace mz {
         meta.tps = Config::get().tpsBypass ? Config::get().tps : kBaseTps;
         // Seed changer kapaliysa rastgele bir seed secilir ve bu kayit boyunca sabit kalir.
         meta.seed = Config::get().seedChanger ? Config::get().seed : GameToolbox::getfast_srand();
+        ++m_session;
         engine.startRecording(std::move(meta));
     }
 
     void Bot::play(Macro macro) {
+        ++m_session;
         engine.startPlaying(std::move(macro));
     }
 
@@ -99,6 +101,12 @@ namespace mz {
         return std::isfinite(time) && time > 0 ? time : layer->m_gameState.m_levelTime;
     }
 
+    static double checkpointTime(PlayLayer* layer) {
+        if (layer->m_isPlatformer) return layer->m_gameState.m_levelTime;
+        double const time = levelTimeAt(layer, 0, layer->m_gameState.m_currentChannel);
+        return std::isfinite(time) && time > 0 ? time : layer->m_gameState.m_levelTime;
+    }
+
     void Bot::applyTick(GJBaseGameLayer* layer) {
         if (engine.wantsTime() && !layer->m_isPlatformer && !layer->m_player1->m_isDead) {
             engine.addTime(levelTimeAt(layer, 0, layer->m_gameState.m_currentChannel));
@@ -118,33 +126,38 @@ namespace mz {
 
     void Bot::afterReset(PlayLayer* layer) {
         auto const checkpoint = std::exchange(m_loadedCheckpoint, std::nullopt);
-        uint32_t const start = !checkpoint && engine.active() ? engine.tickAt(startPosTime(layer)) : 0;
-        // Seed (seed, tick) ikilisinden uretiliyor: ayni tick'ten baslayinca random trigger'lar da tutar.
-        m_attemptTick = checkpoint ? checkpoint->tick : start;
-        if (!engine.active()) return;
+        if (!engine.active()) {
+            m_attemptTick = checkpoint ? checkpoint->tick : 0;
+            return;
+        }
 
-        if (!checkpoint) {
-            engine.reset(start);
-        }
-        else if (checkpoint->inMacro) {
-            engine.rewind(checkpoint->tick);
-        }
-        else {
-            this->stop();
-            Notification::create("Checkpoint makroda yok, bot durdu", NotificationIcon::Warning)->show();
-        }
+        // StartPos'tan baslarken de bir checkpoint yuklenebiliyor (oyun ya da StartPos switcher modlari).
+        // Practice disinda bu her zaman denemenin basidir, tanimadigimiz bir checkpoint degil.
+        bool const fromStartPos = layer->m_startPosObject && !layer->m_isPracticeMode && !layer->m_isPlatformer;
+
+        if (!checkpoint || fromStartPos) engine.reset(engine.tickAt(startPosTime(layer)));
+        else if (checkpoint->session == m_session) engine.rewind(checkpoint->tick);
+        else engine.resync(checkpointTime(layer));
+
+        // Seed (seed, tick) ikilisinden uretiliyor: ayni tick'ten baslayinca random trigger'lar da tutar.
+        m_attemptTick = engine.tick();
     }
 
     void Bot::checkpointCreated(CheckpointObject* checkpoint) {
         if (!checkpoint) return;
+        // Reset sirasinda olusan checkpoint baslangic noktasidir; sayac o an hala onceki denemeyi gosterir.
+        if (resetting) {
+            m_checkpoints[checkpoint] = { 0, 0 };
+            return;
+        }
         // Bot calisirken engine.tick() ile m_attemptTick ayni ilerler. seedTick sayaci tick'in basinda
         // artirdigi icin, tick'in icinde olusan checkpoint kendiliginden bir sonraki tick'i gosterir.
-        m_checkpoints[checkpoint] = { m_attemptTick, engine.active() };
+        m_checkpoints[checkpoint] = { m_attemptTick, engine.active() ? m_session : 0 };
     }
 
     void Bot::checkpointLoaded(CheckpointObject* checkpoint) {
         auto it = m_checkpoints.find(checkpoint);
-        m_loadedCheckpoint = it != m_checkpoints.end() ? it->second : CheckpointInfo { 0, false };
+        m_loadedCheckpoint = it != m_checkpoints.end() ? it->second : CheckpointInfo { 0, 0 };
     }
 
     void Bot::levelCompleted() {

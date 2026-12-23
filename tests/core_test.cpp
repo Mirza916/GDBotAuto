@@ -278,6 +278,57 @@ static void testStartPos() {
     CHECK(tickForTime(r.macro().timeline, 300 / 240.0, 240) == 300);
 }
 
+// Bot baslamadan once konmus checkpoint'ler: bot durmamali, dogru tick'ten devam etmeli.
+static void testUnknownCheckpoint() {
+    Macro m;
+    m.length = 1000;
+    m.inputs = { { 100, 1, false, true }, { 300, 1, false, false }, { 600, 1, false, true } };
+    m.timeline = { { 0, 0.0 }, { 480, 2.0 }, { 720, 2.5 } }; // 480'den sonra bolum hizlaniyor
+    Engine e;
+    e.startPlaying(m);
+    e.resync(200 / 240.0);
+    CHECK(e.playing() && e.tick() == 200);
+    auto in = e.beginTick();
+    CHECK(in.size() == 1 && in[0].down); // o anda basili olan tus
+    e.resync(2.25);
+    CHECK(e.playing() && e.tick() == 600);
+    CHECK(e.beginTick().size() == 1);
+    e.resync(60.0); // makronun bittigi yerden sonrasi: durmaz, normal akistaki gibi son tus basili kalir
+    in = e.beginTick();
+    CHECK(e.playing() && in.size() == 1 && in[0].down);
+    e.endTick();
+    CHECK(e.beginTick().empty());
+    m.inputs.push_back({ 900, 1, false, false }); // tusu birakarak biten makroda hic input gelmez
+    e.startPlaying(m);
+    e.resync(60.0);
+    CHECK(e.playing() && e.beginTick().empty());
+
+    // Kayit: kayitli araliktaysa geri sar, degilse oradan basla
+    e.startRecording({});
+    e.resync(5.0);
+    CHECK(e.recording() && e.tick() == 1200 && e.macro().start == 1200 && e.macro().empty());
+    e.userInput(1, false, true);
+    tickN(e, 200);
+    e.resync(1300 / 240.0);
+    CHECK(e.recording() && e.tick() == 1300 && e.macro().start == 1200);
+    CHECK(e.macro().length == 1300 && e.macro().inputs.size() == 1);
+    // StartPos'ta her olumde ayni checkpoint yuklenir: kayit hep ayni tick'ten temiz baslamali
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        e.userInput(1, false, false);
+        e.resync(5.0);
+        CHECK(e.recording() && e.tick() == 1200 && e.macro().start == 1200 && e.macro().empty());
+        for (int i = 0; i < 90; ++i) {
+            if (i == 40) e.userInput(1, false, true);
+            if (e.wantsTime()) e.addTime(e.tick() / 240.0);
+            e.beginTick();
+            e.endTick();
+        }
+        CHECK(e.macro().inputs.back().tick == 1240 && e.macro().inputs.back().down);
+    }
+    e.resync(1.0);
+    CHECK(e.recording() && e.tick() == 240 && e.macro().start == 240 && e.macro().inputs.empty());
+}
+
 static void testClear() {
     Macro m;
     m.length = 100;
@@ -353,6 +404,6 @@ static void testSeed() {
 }
 
 int main() {
-    testClock(); testSeed(); testDeterminism(); testPractice(); testReset(); testClear(); testStartPos(); testJson();
+    testClock(); testSeed(); testDeterminism(); testPractice(); testReset(); testClear(); testStartPos(); testUnknownCheckpoint(); testJson();
     std::printf("TAMAM: %d kontrol gecti\n", g_checks);
 }

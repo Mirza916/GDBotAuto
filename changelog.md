@@ -1,3 +1,7 @@
+# v1.2.1
+* Fix the bot stopping when a checkpoint is loaded at a start position
+* The bot syncs to checkpoints placed before it was started instead of stopping
+
 # v1.2.0
 * Macros now work from start positions
 * Macros can also be recorded from a start position

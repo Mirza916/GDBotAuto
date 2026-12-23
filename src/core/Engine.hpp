@@ -112,6 +112,16 @@ namespace mz {
             }
         }
 
+        // Bu kayit/oynatmada olusmamis bir checkpoint'e donuldu: tick'i sureden bul, durmadan devam et.
+        void resync(double time) {
+            uint32_t const tick = tickForTime(m_macro.timeline, time, m_macro.tps);
+            // Kayitta olmayan bir yerse kayit oradan baslar, arada bosluk birakilmaz.
+            if (recording() && (m_macro.empty() || tick < m_macro.start || tick > m_macro.length)) {
+                return this->reset(tick);
+            }
+            this->rewind(tick);
+        }
+
         // Oyuncudan gelen input. Kayitta siraya girer, oynatmada yok sayilir.
         void userInput(int button, bool player2, bool down) {
             if (button < 1 || button > 3) return;
